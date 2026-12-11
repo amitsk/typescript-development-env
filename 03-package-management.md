@@ -10,7 +10,19 @@ Every Node.js and TypeScript project revolves around one file: `package.json`. T
 
 ## Anatomy of `package.json`
 
-Create one with `pnpm init` (or `npm init`). Here is what a real-world TypeScript `package.json` looks like:
+First install the guide's package manager using npm (which comes with Node):
+
+```bash
+npm install --global pnpm@10
+pnpm --version   # Expect 10.x.x
+mkdir my-app
+cd my-app
+pnpm init
+```
+
+If a version manager already manages pnpm, use its installation instructions instead of installing a second copy. If installation fails with a permissions error, use a user-owned Node installation through your version manager.
+
+Here is an illustrative `package.json` excerpt for the browser track. Merge scripts into your generated file; they require the packages and configuration introduced in later chapters:
 
 ```json
 {
@@ -20,27 +32,18 @@ Create one with `pnpm init` (or `npm init`). Here is what a real-world TypeScrip
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "^22.18.0 || ^24.0.0 || ^26.0.0"
   },
   "packageManager": "pnpm@10.12.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest",
+    "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint .",
-    "format": "prettier --write .",
+    "check": "biome check .",
+    "check:write": "biome check --write .",
     "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "fastify": "^5.0.0"
-  },
-  "devDependencies": {
-    "typescript": "^5.8.0",
-    "vite": "^6.0.0",
-    "vitest": "^3.0.0",
-    "eslint": "^9.0.0",
-    "prettier": "^3.0.0"
   }
 }
 ```
@@ -53,15 +56,15 @@ Create one with `pnpm init` (or `npm init`). Here is what a real-world TypeScrip
   - `dependencies` (`pnpm add fastify`) are needed at runtime in production.
   - `devDependencies` (`pnpm add -D typescript vitest`) are only used while developing, testing, or building.
   - The `^` in `"^5.0.0"` means "install the latest 5.x bugfix/minor version, but don't jump to 6.0.0 and break my app."
-- **`"packageManager"` & Corepack**: Node ships with **Corepack**, which reads `"packageManager"` and automatically uses that exact version of pnpm. Enable it once with `corepack enable`.
+- **`"packageManager"` & Corepack**: **Corepack** is an optional tool that reads `"packageManager"` to select a package manager version. It is not bundled starting with Node 25 and may be absent from other installations. This guide installs pnpm directly. After project creation, run `pnpm pkg set "packageManager=pnpm@$(pnpm --version)"` in Bash to record your installed version. See [Corepack’s installation instructions](https://github.com/nodejs/corepack).
 
 ---
 
 ## npm vs pnpm (and why we use pnpm)
 
-**npm** comes bundled with Node.js. It works, but if you have 15 projects using React and TypeScript, npm downloads and duplicates 15 copies of those packages across your hard drive.
+**npm** comes bundled with Node.js. It caches package downloads, but normally creates separate installed copies in each project.
 
-**[pnpm](https://pnpm.io)** is a drop-in replacement that stores each package version **once** in a global content-addressable store and hard-links it into your projects. It's up to 2–3x faster, saves gigabytes of disk space, and stops your code from accidentally importing undeclared packages.
+**[pnpm](https://pnpm.io)** is a drop-in replacement that stores each package version **once** in a global content-addressable store and hard-links it into your projects. This can save disk space and installation time. Its default dependency layout also helps catch imports of undeclared packages; the benefits depend on your project and filesystem.
 
 ```mermaid
 flowchart LR
@@ -74,9 +77,6 @@ flowchart LR
 ### Essential pnpm Commands
 
 ```bash
-# Enable pnpm via Node's built-in Corepack
-corepack enable
-
 pnpm install              # Install all dependencies in package.json
 pnpm add fastify          # Add a production dependency
 pnpm add -D typescript    # Add a dev dependency
@@ -85,7 +85,7 @@ pnpm build                # Run the "build" script from package.json
 pnpm dlx create-vite app  # Run a one-off CLI tool without installing it (like npx)
 ```
 
-*(Note: You may also see [Yarn](https://yarnpkg.com) in older or enterprise repos. The same concepts apply.)*
+_(Note: You may also see [Yarn](https://yarnpkg.com) in older or enterprise repos. The same concepts apply.)_
 
 ---
 
@@ -102,12 +102,20 @@ flowchart TD
     Local --> Lock["pnpm-lock.yaml (Exact Pinned Tree, e.g. 5.2.1)"]
     Lock --> Git["Commit Both Files to Git"]
     Git --> CI["CI / Teammates: pnpm install --frozen-lockfile"]
-    CI --> Identical["Guaranteed Identical node_modules/"]
+    CI --> Identical["Same Locked Dependency Versions"]
 ```
 
-In CI pipelines, always run `pnpm install --frozen-lockfile` (or `npm ci`) so CI installs the exact versions from your lock file and fails if someone forgot to update it.
+Lockfiles preserve dependency resolution; OS-specific optional packages and build outputs can still differ. In CI pipelines, run `pnpm install --frozen-lockfile` (or `npm ci`) so CI installs the exact versions from your lock file and fails if someone forgot to update it.
 
 ---
+
+## Checkpoint
+
+**Expected result:** Inside `my-app`, `pnpm --version` prints `10.x.x`, `package.json` exists, and `pnpm install` completes. Add dependencies only as each chapter introduces them.
+
+**Explain it:** Which file records version ranges, and which records the exact resolved tree? Why must both be committed after a dependency change?
+
+**If stuck:** For a missing script, read `package.json` and check `pwd`; its illustrative script names do not install their tools. A global-install permissions error is a reason to fix the version-manager installation, not repeatedly run npm with sudo. See [the troubleshooting guide](./docs/troubleshooting.md) for command, directory, and port errors.
 
 ## What's Next?
 

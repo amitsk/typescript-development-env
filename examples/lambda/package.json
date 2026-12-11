@@ -1,0 +1,23 @@
+{
+  "name": "tutorial-lambda",
+  "private": true,
+  "type": "commonjs",
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:run": "vitest run",
+    "build": "esbuild src/handlers/create-user.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/create-user.js",
+    "test:package": "node scripts/smoke-package.mjs",
+    "ci": "pnpm typecheck && pnpm test:run && pnpm build && pnpm test:package"
+  },
+  "dependencies": {
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "^22",
+    "@types/aws-lambda": "^8.10.0",
+    "esbuild": "^0.28.2",
+    "vitest": "4.1.12"
+  }
+}

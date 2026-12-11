@@ -4,7 +4,9 @@
 
 ---
 
-Why pay for a server 24/7 when your side project only gets traffic when you show it to your friends? **AWS Lambda** is serverless computing: you upload a TypeScript function, AWS runs it only when an event arrives (an HTTP request, an SQS queue message, an S3 file upload), scales it automatically from zero to thousands of instances, and charges you fractions of a cent per invocation.
+> **Optional extension:** Finish the [core capstone](./15-putting-it-together.md) first. This chapter is not a prerequisite for it.
+
+Why pay for a server 24/7 when your side project only gets traffic when you show it to your friends? **AWS Lambda** is serverless computing: you upload a TypeScript function, AWS runs it only when an event arrives (an HTTP request, an SQS queue message, an S3 file upload), scales it automatically from zero to thousands of instances, and charges based on requests, duration, and other usage. API Gateway, logs, storage, and networking can add separate charges.
 
 TypeScript shines on Lambda because deploying to the cloud to discover you typed `event.body.usreId` instead of `userId` is painful. The `@types/aws-lambda` package gives you compile-time autocomplete for every AWS event payload.
 
@@ -12,11 +14,22 @@ TypeScript shines on Lambda because deploying to the cloud to discover you typed
 flowchart LR
     Client["HTTP Client / SQS Queue"] --> Trigger["API Gateway HTTP API / Event Trigger"]
     Trigger --> Lambda["AWS Lambda Function (TypeScript + @types/aws-lambda)"]
-    Lambda --> DDB[("Amazon DynamoDB (Single-Table Design)")]
+    Lambda -. "Optional persistence, not implemented below" .-> DDB[("Amazon DynamoDB")]
     Lambda --> CW["CloudWatch Logs (Structured JSON)"]
 ```
 
 ---
+
+## Verify the Local Reference First
+
+From this guide’s repository root, run:
+
+```bash
+pnpm --dir examples/lambda install --frozen-lockfile
+pnpm --dir examples/lambda run ci
+```
+
+The [reference package](./examples/lambda/README.md) checks types and handler tests, creates a Node 22/CommonJS bundle, then loads and exercises the built artifact in a separate process. It requires no AWS account, SAM, or Docker. The handler, tests, TypeScript config, and SAM template below are checked against these reference files for drift. Infrastructure setup remains an optional next step.
 
 ## Project Setup
 
@@ -25,8 +38,9 @@ Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-c
 ```bash
 mkdir my-lambda-app && cd my-lambda-app
 pnpm init
-pnpm add @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb
-pnpm add -D typescript @types/node @types/aws-lambda esbuild oxlint @biomejs/biome vitest
+pnpm add zod@4
+pnpm add -D typescript@5 @types/node@22 @types/aws-lambda esbuild oxlint @biomejs/biome@2 vitest@4
+pnpm biome init
 ```
 
 ---
@@ -42,23 +56,26 @@ Serverless bugs are expensive: you cannot SSH into a Lambda to poke around, and 
 - **Limits:** timeout, memory, payload size, and concurrency.
 - **Verification:** `pnpm typecheck`, Vitest handler tests, `sam local start-api` smoke test, and `sam deploy` to a sandbox stack.
 
-````markdown
+```markdown
 # Spec 001: Create User Endpoint
 
 ## Goal
+
 Handle `POST /users` and return the created user.
 
 ## Rules & Edge Cases
+
 - Missing `name` or `email` returns `400` with `{ "error": "..." }`.
 - Valid input returns `201` with `{ id: <uuid>, name, email }`.
-- Duplicate emails return `409` (or explicitly mark deduplication out of scope).
+- Persistence and duplicate-email checks are out of scope; repeated requests create new IDs.
 - Handler must finish well under the configured 30-second timeout.
 
 ## Verification
+
 - [ ] `pnpm typecheck` passes
-- [ ] Vitest tests cover `201`, `400`, and `409`
+- [ ] Vitest tests cover `201`, malformed JSON, missing fields, and invalid types (`400`)
 - [ ] `sam local start-api` returns the expected responses
-````
+```
 
 Then implement against the spec plus an `AGENTS.md` file ([Chapter 15](./15-putting-it-together.md)), and verify with `pnpm typecheck`, Vitest, and `sam local start-api` before deploying.
 
@@ -66,48 +83,63 @@ Then implement against the spec plus an `AGENTS.md` file ([Chapter 15](./15-putt
 
 ## Writing a Typed Lambda Handler
 
-Create `src/handlers/create-user.ts`. Using `APIGatewayProxyEventV2` and `APIGatewayProxyResultV2` guarantees your request and response shapes match API Gateway HTTP APIs:
+Create `src/handlers/create-user.ts`. The AWS event types describe the API Gateway envelope; they do not validate JSON inside `event.body`. This handler explicitly checks the input at runtime:
+
+<!-- snippet: examples/lambda/src/handlers/create-user.ts -->
 
 ```typescript
-import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Context } from 'aws-lambda';
+import { randomUUID } from 'node:crypto';
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
+import { z } from 'zod';
 
-interface CreateUserBody {
-  name: string;
-  email: string;
-}
+const CreateUserSchema = z.object({
+  name: z.string().trim().min(1),
+  email: z.email(),
+});
 
-export const handler = async (
-  event: APIGatewayProxyEventV2,
-  _context: Context,
-): Promise<APIGatewayProxyResultV2> => {
+const jsonResponse = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
   if (!event.body) {
-    return { statusCode: 400, body: JSON.stringify({ error: 'Request body is required' }) };
+    return jsonResponse(400, { error: 'Request body is required' });
   }
 
-  const body = JSON.parse(event.body) as Partial<CreateUserBody>;
-  if (!body.name || !body.email) {
-    return { statusCode: 400, body: JSON.stringify({ error: 'name and email are required' }) };
+  let input: unknown;
+  try {
+    const text = event.isBase64Encoded
+      ? Buffer.from(event.body, 'base64').toString('utf8')
+      : event.body;
+    input = JSON.parse(text);
+  } catch {
+    return jsonResponse(400, { error: 'Request body must be valid JSON' });
   }
 
-  const user = { id: crypto.randomUUID(), name: body.name, email: body.email };
-  return {
-    statusCode: 201,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(user),
-  };
+  const result = CreateUserSchema.safeParse(input);
+  if (!result.success) {
+    return jsonResponse(400, { error: 'A non-empty name and valid email are required' });
+  }
+
+  const user = { id: randomUUID(), ...result.data };
+  return jsonResponse(201, user);
 };
 ```
 
-*(Need other triggers? `@types/aws-lambda` also exports `SQSEvent`, `S3Event`, `SNSEvent`, `DynamoDBStreamEvent`, and `EventBridgeEvent`.)*
+_(Need other triggers? `@types/aws-lambda` also exports `SQSEvent`, `S3Event`, `SNSEvent`, `DynamoDBStreamEvent`, and `EventBridgeEvent`.)_
 
 ---
 
 ## Infrastructure as Code with AWS SAM (`template.yaml`)
 
-**AWS SAM** lets you define your Lambda functions, API routes, and DynamoDB table in one `template.yaml` file, and bundles TypeScript automatically using `esbuild`:
+**AWS SAM** defines infrastructure and can bundle TypeScript with `esbuild`. The template below creates a function and HTTP API only: it does not create a DynamoDB table, persist users, or enforce uniqueness. Choose a different endpoint contract before using this in a real user service.
+
+<!-- snippet: examples/lambda/template.yaml -->
 
 ```yaml
-AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: TypeScript Lambda Service
 
@@ -122,6 +154,7 @@ Resources:
   CreateUserFunction:
     Type: AWS::Serverless::Function
     Properties:
+      CodeUri: .
       Handler: create-user.handler
       Events:
         CreateUser:
@@ -134,45 +167,92 @@ Resources:
       BuildProperties:
         EntryPoints:
           - src/handlers/create-user.ts
-        Bundle: true
+        Format: cjs
         Target: es2022
 ```
 
 ### Build, Test Locally & Deploy
 
 ```bash
-sam build                        # Bundles TypeScript via esbuild
+pnpm exec sam build              # Adds local esbuild to PATH for SAM
 sam local start-api              # Starts local API Gateway on http://localhost:3000 (uses Docker)
-sam deploy --guided              # Deploys stack to AWS
+sam deploy --guided              # Creates billable AWS resources; use a sandbox account
 ```
 
 ---
 
+The local API requires a running Docker engine. For cloud deployment, configure AWS credentials and a region first, and use a sandbox account with an AWS Budget alert. This template uses Node 22 on Lambda independently of the Node 24 local toolchain. Check [supported Lambda runtimes](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html) before deployment. After testing, remove the stack using `sam delete --stack-name <your-stack-name>` and check for retained resources. SAM’s Node builder uses its own dependency installation process; a pnpm lockfile alone does not make the SAM artifact reproducible. See [SAM’s esbuild documentation](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-using-build-typescript.html).
+
 ## Fast Linting, Formatting & Unit Testing
 
-In Chapter 15 we used Biome for everything. Here's another popular high-speed combo for serverless projects: **Oxlint** for linting + **Biome** (or **oxfmt** beta) for formatting, and **Vitest** for unit testing handlers without needing Docker or AWS credentials:
+In Chapter 15 we used Biome for everything. Here's another popular high-speed combo for serverless projects: **Oxlint** for linting + **Biome** (or **oxfmt**) for formatting, and **Vitest** for unit testing handlers without needing Docker or AWS credentials:
+
+<!-- snippet: examples/lambda/src/handlers/create-user.test.ts -->
 
 ```typescript
 // src/handlers/create-user.test.ts
-import { describe, it, expect } from 'vitest';
-import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
+
+import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { describe, expect, it } from 'vitest';
 import { handler } from './create-user';
 
+// Partial fixtures are sufficient here: this handler reads only body and isBase64Encoded.
+const eventWith = (body?: string, isBase64Encoded = false): APIGatewayProxyEventV2 =>
+  ({ ...(body === undefined ? {} : { body }), isBase64Encoded }) as APIGatewayProxyEventV2;
+
 describe('createUser handler', () => {
-  it('returns 201 for valid payload', async () => {
-    const event = { body: JSON.stringify({ name: 'Alice', email: 'a@b.com' }) } as APIGatewayProxyEventV2;
-    const res = await handler(event, {} as Context);
-    expect(res).toMatchObject({ statusCode: 201 });
+  it('returns a JSON user for a valid payload', async () => {
+    const res = await handler(
+      eventWith(JSON.stringify({ name: 'Alice', email: 'alice@example.com' })),
+    );
+    expect(res).toMatchObject({ statusCode: 201, headers: { 'Content-Type': 'application/json' } });
+    if (typeof res === 'string' || !res.body) throw new Error('Expected a JSON body');
+    expect(JSON.parse(res.body)).toMatchObject({ id: expect.any(String), name: 'Alice' });
   });
 
-  it('returns 400 when body is missing', async () => {
-    const res = await handler({} as APIGatewayProxyEventV2, {} as Context);
-    expect(res).toMatchObject({ statusCode: 400 });
+  it.each([
+    undefined,
+    '',
+    '{',
+    'null',
+    '[]',
+    '42',
+    '{}',
+    '{"name":42,"email":"alice@example.com"}',
+    '{"name":"  ","email":"alice@example.com"}',
+    '{"name":"Alice","email":"invalid"}',
+  ])('returns 400 for invalid body %s', async (body) => {
+    expect(await handler(eventWith(body))).toMatchObject({ statusCode: 400 });
+  });
+
+  it('decodes a base64-encoded request body', async () => {
+    const body = Buffer.from('{"name":"Alice","email":"alice@example.com"}').toString('base64');
+    expect(await handler(eventWith(body, true))).toMatchObject({ statusCode: 201 });
   });
 });
 ```
 
-Complete `package.json` scripts:
+Create `tsconfig.json` (SAM emits CommonJS; this example keeps pnpm init’s default package type):
+
+<!-- snippet: examples/lambda/tsconfig.json -->
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"]
+}
+```
+
+Add these `package.json` scripts:
 
 ```json
 {
@@ -193,7 +273,7 @@ Complete `package.json` scripts:
 
 ## Recommendations: When to Choose Lambda + DynamoDB vs. Fastify + Postgres
 
-- **Choose AWS Lambda + DynamoDB** for event-driven pipelines (SQS queues, S3 uploads, webhooks), bursty or unpredictable traffic, and side projects where scale-to-zero means a $0.00 monthly AWS bill.
+- **Choose AWS Lambda + DynamoDB** for event-driven pipelines (SQS queues, S3 uploads, webhooks), bursty or unpredictable traffic, and side projects where scale-to-zero can reduce compute cost. It does not guarantee a zero bill; estimate all services you enable.
 - **Choose Fastify + PostgreSQL (Drizzle/Prisma)** for steady-traffic APIs, apps requiring complex relational SQL joins, or teams that want portable Docker deployments across any cloud provider.
 
 ---

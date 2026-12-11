@@ -1,6 +1,6 @@
 # Chapter 8: Building with Vite
 
-[← Previous: Unit Testing with Vitest](./07-testing.md) | [Back to README](./README.md) | [Next: REST APIs with Fastify →](./09-fastify.md)
+[← Previous: Unit Testing with Vitest](./07-testing.md) | [Back to README](./README.md) | [Next: Putting It All Together →](./15-putting-it-together.md)
 
 ---
 
@@ -17,44 +17,72 @@ Vite splits development and production into two specialized modes:
 ```mermaid
 flowchart TD
     subgraph DevMode["Development Mode (pnpm dev)"]
-        D1["Browser Requests ES Module"] --> D2["Vite Dev Server (esbuild strips types on demand)"]
+        D1["Browser Requests ES Module"] --> D2["Vite Dev Server (Transforms TypeScript on demand)"]
         D2 --> D3["Instant HMR Update in Browser"]
     end
 
     subgraph ProdMode["Production Build (pnpm build)"]
         P1["Source Files (.ts / .tsx)"] --> P2["tsc --noEmit (Full Type Verification)"]
-        P2 --> P3["Vite + Rollup (Tree-shake, Minify, Hash Assets)"]
+        P2 --> P3["Vite Bundler (Tree-shake, Minify, Hash Assets)"]
         P3 --> P4["Optimized dist/ Bundle"]
     end
 ```
 
-- **Development (`pnpm dev`)**: Serves native ES Modules directly to the browser and uses **esbuild** to strip TypeScript types on the fly. Server startup is instant, and **Hot Module Replacement (HMR)** updates your UI in milliseconds without losing component state.
-- **Production (`pnpm build`)**: Uses **Rollup** to tree-shake, minify, and output cache-busted files (like `index-Bx3Qk2rA.js`) into `dist/`.
+- **Development (`pnpm dev`)**: Serves native ES Modules directly to the browser and transforms TypeScript on demand. Server startup is instant, and **Hot Module Replacement (HMR)** updates your UI in milliseconds without losing component state.
+- **Production (`pnpm build`)**: Uses a bundler to tree-shake, minify, and output cache-busted files (like `index-Bx3Qk2rA.js`) into `dist/`.
 
-> **Crucial catch:** Vite's esbuild step only *strips* TypeScript types for speed — it does **not** type-check them! Always pair `vite build` with `tsc --noEmit`:
+> **Crucial catch:** Vite's TypeScript transform removes types for speed — it does **not** type-check them! Always pair `vite build` with `tsc --noEmit`:
+>
 > ```json
+> {
 > "scripts": {
 >   "dev": "vite",
 >   "build": "tsc --noEmit && vite build",
 >   "preview": "vite preview",
 >   "typecheck": "tsc --noEmit"
 > }
+> }
 > ```
 
 ---
+
+Vite 8 uses Rolldown and Oxc; older Vite releases used Rollup and esbuild. The distinction does not change the need for a separate type check. See [Vite’s migration guide](https://vite.dev/guide/migration.html).
 
 ## Scaffolding & Configuring a Vite Project
 
 Spin up a new project in seconds:
 
 ```bash
-pnpm create vite my-app
+pnpm create vite@8 my-app --template vanilla-ts
 cd my-app
 pnpm install
+pnpm add -D vite@8
 pnpm dev
 ```
 
-Here is a clean `vite.config.ts` (shown with React support via `@vitejs/plugin-react`):
+## Quick Reference
+
+```bash
+pnpm create vite          # Scaffold a new Vite project
+pnpm dev                  # Start dev server with instant HMR (http://localhost:5173)
+pnpm build                # Run tsc --noEmit && bundle into dist/
+pnpm preview              # Test the production dist/ build locally
+```
+
+---
+
+## Checkpoint
+
+**Expected result:** `pnpm dev` serves the app at its printed URL. After adding the type-check/build script above, `pnpm build` creates `dist/`, and `pnpm preview` serves that build locally.
+
+**Explain it:** Why can a Vite dev server run even when `tsc --noEmit` fails? What is the difference between development and preview?
+
+**If stuck:** If port 5173 is occupied, use the next URL Vite prints or `pnpm dev --port 5174`. If the React config fails in a vanilla project, remove that optional config or use a separate React template. See [the troubleshooting guide](./docs/troubleshooting.md) for command, directory, and port errors.
+
+<details>
+<summary>Optional reference: React configuration and import aliases</summary>
+
+The vanilla template needs no Vite config. For a **separate React project**, scaffold with `pnpm create vite@8 my-react-app --template react-ts`; it includes the React plugin used below. Add `@types/node` if your config uses Node built-ins. Here is an optional `vite.config.ts`:
 
 ```typescript
 import { defineConfig } from 'vite';
@@ -78,19 +106,12 @@ export default defineConfig({
 
 ---
 
-## Quick Reference
+A Vite alias changes bundler resolution only. If you use `@/` imports, also add `"baseUrl": "."` and `"paths": { "@/*": ["src/*"] }` to the relevant TypeScript config so the editor and `tsc` agree. `vite preview` is a local check, not a production web server.
 
-```bash
-pnpm create vite          # Scaffold a new Vite project
-pnpm dev                  # Start dev server with instant HMR (http://localhost:5173)
-pnpm build                # Run tsc --noEmit && bundle into dist/
-pnpm preview              # Test the production dist/ build locally
-```
-
----
+</details>
 
 ## What's Next?
 
-Frontend bundling is handled! Now let's cross over to the backend and build a high-speed REST API in [Chapter 9: REST APIs with Fastify](./09-fastify.md).
+Build the complete browser project in [Chapter 15](./15-putting-it-together.md). After that, [Chapter 9](./09-fastify.md) starts the optional backend track.
 
-[← Previous: Unit Testing with Vitest](./07-testing.md) | [Back to README](./README.md) | [Next: REST APIs with Fastify →](./09-fastify.md)
+[← Previous: Unit Testing with Vitest](./07-testing.md) | [Back to README](./README.md) | [Next: Putting It All Together →](./15-putting-it-together.md)

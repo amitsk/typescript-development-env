@@ -13,7 +13,7 @@ Plot twist: almost none of the tools in this guide are TypeScript-only! Vite, Vi
 Use the `vanilla` Vite template (without `-ts`) and drop `tsc --noEmit` from your scripts:
 
 ```bash
-pnpm create vite my-js-app -- --template vanilla
+pnpm create vite my-js-app --template vanilla
 ```
 
 ```json
@@ -22,10 +22,13 @@ pnpm create vite my-js-app -- --template vanilla
     "dev": "vite",
     "build": "vite build",
     "test": "vitest",
-    "check": "biome check --write ."
+    "check": "biome check .",
+    "check:write": "biome check --write ."
   }
 }
 ```
+
+Install `vitest` and `@biomejs/biome`, run `pnpm biome init`, and configure them as in Chapters 5–7 before using those scripts.
 
 Vitest (`.test.js`), Biome (`biome check`), Fastify, and Prisma/Drizzle all work the exact same way — you just skip writing `: string` and `interface` annotations.
 
@@ -47,7 +50,7 @@ export function add(a, b) {
   return a + b;
 }
 
-add("hello", 2); // VSCode underlines "hello" in red immediately!
+add('hello', 2); // VSCode underlines "hello" in red immediately!
 ```
 
 ---
@@ -56,12 +59,12 @@ add("hello", 2); // VSCode underlines "hello" in red immediately!
 
 - **Use Plain JavaScript (with `// @ts-check`)** for tiny 50-line automation scripts, throwaway hackathon prototypes, or build scripts where a compile step is overkill.
 - **Use TypeScript** for any project that has teammates, database models, API contracts, or code you still plan to maintain next month.
-- **Migrating an existing JS project?** Don't rewrite the whole app over a weekend. Turn on `"allowJs": true` and `"checkJs": true` in `tsconfig.json`, and convert one file at a time from `.js` to `.ts`:
+- **Migrating an existing JS project?** Don't rewrite the whole app over a weekend. Turn on `"allowJs": true` and `"checkJs": true`, and `"noEmit": true` in `tsconfig.json`, and convert one file at a time from `.js` to `.ts`:
 
 ```mermaid
 flowchart LR
     JS["1. Plain JavaScript (.js)"] --> JSDoc["2. JSDoc + // @ts-check"]
-    JSDoc --> AllowJS["3. tsconfig.json (allowJs: true, strict: false)"]
+    JSDoc --> AllowJS["3. tsconfig.json (allowJs + checkJs + noEmit)"]
     AllowJS --> StrictTS["4. Full TypeScript (.ts, strict: true)"]
 ```
 

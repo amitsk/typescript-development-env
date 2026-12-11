@@ -65,22 +65,26 @@ coverage/
 
 # Environment variables — NEVER commit secrets!
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Logs & OS clutter
 *.log
 .DS_Store
 Thumbs.db
 
-# Editor state (keep .vscode/extensions.json if sharing team recommendations)
+# Editor state (share project settings and extension recommendations)
 .idea/
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 ```
 
 Commit a safe `.env.example` with blank placeholders (`DATABASE_URL=`) so teammates know which variables to set locally.
 
 ---
+
+Before your first push, create an empty repository on GitHub, authenticate using [GitHub’s connection instructions](https://docs.github.com/en/get-started/git-basics/about-remote-repositories), and add its URL with `git remote add origin <repository-url>`. Setting a Git name/email does not authenticate you. Review `git diff --cached` before each commit. Ignoring a file does not remove an already tracked secret; rotate exposed credentials.
 
 ## Branching & GitHub Flow
 
@@ -109,6 +113,14 @@ git push -u origin feature/add-user-auth
 ```
 
 ---
+
+## Checkpoint
+
+**Expected result:** `git status` shows your branch, and `git log --oneline` shows a local commit. `git status --ignored` shows installed dependencies as ignored. A GitHub push is optional until Chapter 15.
+
+**Explain it:** What changes between the working directory, staging area, and a commit? Does `.gitignore` remove a secret that is already tracked?
+
+**If stuck:** If a commit asks who you are, set `user.name` and `user.email` as above. If a push fails, check the remote and authentication; do not rewrite history to fix a login error. See [the troubleshooting guide](./docs/troubleshooting.md) for command, directory, and port errors.
 
 ## What's Next?
 

@@ -1,0 +1,29 @@
+{
+  "name": "tutorial-capstone",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "check": "biome check .",
+    "check:write": "biome check --write .",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "ci": "pnpm typecheck && pnpm check && pnpm test:coverage && pnpm build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@vitest/coverage-v8": "4.1.12",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "4.1.12"
+  }
+}

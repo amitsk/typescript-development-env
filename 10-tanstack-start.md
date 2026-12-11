@@ -4,6 +4,8 @@
 
 ---
 
+> **Optional extension:** Finish the [core capstone](./15-putting-it-together.md) first. This chapter is not a prerequisite for it.
+
 Building a separate Fastify API and React SPA is great when your API serves mobile apps, third-party developers, and a web frontend. But if you're building a web app where the frontend and backend live together, maintaining two repos means keeping types in sync twice.
 
 **Full-stack frameworks** put your UI and server logic in one project so database types flow straight into your React components automatically.
@@ -27,33 +29,34 @@ flowchart TD
 
 [TanStack Start](https://tanstack.com/start) ([GitHub](https://github.com/TanStack/router)) combines **Vite** with **TanStack Router** — the most type-safe router in the React ecosystem:
 
-- **File-based, 100% inferred routing**: Create `app/routes/users/$userId.tsx` and `/users/:userId` exists automatically with `params.userId` typed as `string`. Mistype a `<Link to="/usres">` URL and `tsc` catches it immediately.
+- **File-based, 100% inferred routing**: Create `src/routes/users/$userId.tsx` and `/users/:userId` exists through the generated route tree, with `params.userId` typed as `string`. Mistype a `<Link to="/usres">` URL and `tsc` catches it immediately.
 - **Server Functions (`createServerFn`)**: Write server-only functions (database queries, secret API calls) and call them from React loaders or components like normal async TypeScript functions — zero manual `fetch()` boilerplate.
 
 ---
 
 ## Scaffolding & Structure
 
-Check [tanstack.com/start](https://tanstack.com/start) for the latest interactive initializer:
+This optional chapter assumes basic React components, props, and JSX. Use a separate folder and the [current Start initializer](https://tanstack.com/start/latest/docs/framework/react/getting-started). Choose a React Start project named `my-fullstack-app` and pnpm when prompted:
 
 ```bash
-pnpm create tsrouter-app my-fullstack-app
+pnpm dlx @tanstack/cli@latest create
 cd my-fullstack-app
 pnpm install
 pnpm dev
 ```
 
-Key files in `app/`:
-- `app/routes/__root.tsx` — Root layout wrapping every page (`<Outlet />`)
-- `app/routes/index.tsx` — Home page (`/`)
-- `app/routes/users/$userId.tsx` — Dynamic route (`/users/:userId`)
-- `app/server/` — Server-only functions and database queries
+Key files in `src/`:
+
+- `src/routes/__root.tsx` — Root layout wrapping every page (`<Outlet />`)
+- `src/routes/index.tsx` — Home page (`/`)
+- `src/routes/users/$userId.tsx` — Dynamic route (`/users/:userId`)
+- `src/server/` — Server-only functions and database queries
 
 ---
 
 ## Server Functions + Route Loaders in Action
 
-1. Define a server function in `app/server/users.ts`:
+1. Define a server function in `src/server/users.ts`:
 
 ```typescript
 import { createServerFn } from '@tanstack/react-start';
@@ -75,7 +78,7 @@ export const getUsers = createServerFn().handler(async (): Promise<User[]> => {
 });
 ```
 
-2. Call it from a route loader in `app/routes/users/index.tsx`:
+2. Call it from a route loader in `src/routes/users/index.tsx`:
 
 ```typescript
 import { createFileRoute } from '@tanstack/react-router';
@@ -103,6 +106,8 @@ function UsersPage() {
 Rename `email` to `contactEmail` in `User`, and TypeScript immediately points to `u.email` in your React component.
 
 ---
+
+Start the dev server to generate route types before checking newly created routes. A `server/` directory is an organizational convention, not a security boundary: only server-function handlers and explicitly server-only modules are excluded from client execution. Server functions are reachable over the network; validate inputs and enforce authentication/authorization inside them. Keep secrets out of shared module scope.
 
 ## Recommendations: TanStack Start vs. Fastify + SPA
 

@@ -4,9 +4,9 @@
 
 ---
 
-In university, testing often means running your program once, typing `"5"` into the terminal, seeing `"25"`, and calling it a day. In real software, changing one line in `billing.ts` can accidentally break `checkout.ts`.
+Manual checks help while you learn, but become difficult to repeat as a project grows. Changing one line in `billing.ts` can accidentally break `checkout.ts`; automated tests make those checks repeatable.
 
-**Unit tests** are automated checks that call your functions and verify the results in milliseconds. TypeScript checks your *types*; unit tests check your *logic*.
+**Unit tests** are automated checks that call your functions and verify the results in milliseconds. TypeScript checks your _types_; unit tests check your _logic_.
 
 ```mermaid
 flowchart LR
@@ -38,8 +38,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    globals: true,
-    environment: 'node', // use 'jsdom' for browser/React component tests
+    environment: 'node', // for DOM tests, install jsdom and set environment: 'jsdom'
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
@@ -111,12 +110,12 @@ describe('calculator', () => {
 ### Handy Assertions Cheat Sheet
 
 ```typescript
-expect(val).toBe(42);                              // Primitives (===)
-expect(obj).toEqual({ id: 1, name: 'Alice' });     // Deep object/array equality
-expect(arr).toContain('item');                     // Array/string membership
-expect(() => badFn()).toThrow('Error message');    // Synchronous errors
+expect(val).toBe(42); // Primitives (===)
+expect(obj).toEqual({ id: 1, name: 'Alice' }); // Deep object/array equality
+expect(arr).toContain('item'); // Array/string membership
+expect(() => badFn()).toThrow('Error message'); // Synchronous errors
 await expect(asyncFn()).resolves.toEqual({ ok: true }); // Async success
-await expect(badAsyncFn()).rejects.toThrow();      // Async rejection
+await expect(badAsyncFn()).rejects.toThrow(); // Async rejection
 ```
 
 ---
@@ -128,6 +127,16 @@ await expect(badAsyncFn()).rejects.toThrow();      // Async rejection
 - **`pnpm test:coverage`**: Runs tests and prints a coverage table showing which lines, branches, and functions were tested. Open `coverage/index.html` in your browser to see uncovered lines highlighted in red. Because we set `thresholds: { lines: 80 }`, CI will fail if test coverage drops below 80%.
 
 ---
+
+Coverage shows which code ran, not whether your assertions detect mistakes. Test meaningful outcomes and error paths; an 80% threshold is an example policy, not proof of correctness. Keep Vitest and `@vitest/coverage-v8` on matching versions.
+
+## Checkpoint
+
+**Expected result:** `pnpm test:run` exits with all three calculator tests passing; `pnpm test:coverage` reports the configured coverage floor.
+
+**Explain it:** Why does the zero-divisor test wrap `divide` in a function? Which incorrect implementation would each assertion detect?
+
+**If stuck:** If the runner waits, you started watch mode: press Ctrl+C and use `test:run`. If you enabled a DOM environment, install its package; these calculator tests require only the Node environment. See [the troubleshooting guide](./docs/troubleshooting.md) for command, directory, and port errors.
 
 ## What's Next?
 

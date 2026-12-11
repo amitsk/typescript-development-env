@@ -1,0 +1,22 @@
+{
+  "name": "tutorial-sqlite",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "build": "tsc",
+    "db:migrate": "node --env-file=.env dist/migrate.js",
+    "db:demo": "node --env-file=.env dist/demo.js",
+    "test:run": "vitest run",
+    "ci": "pnpm typecheck && pnpm test:run && pnpm build"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}
